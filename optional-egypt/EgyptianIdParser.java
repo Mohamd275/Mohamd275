@@ -83,7 +83,7 @@ public class EgyptianIdParser {
         String gov = governorate(id.substring(7, 9));
         if (gov.isEmpty()) return false;
         r.nationalId = id;
-        r.birthDate = String.format("%04d/%02d/%02d", century + yy, mm, dd);
+        r.birthDate = String.format(java.util.Locale.US, "%04d/%02d/%02d", century + yy, mm, dd);
         r.governorate = gov;
         r.gender = ((id.charAt(12) - '0') % 2 == 1) ? "ذكر" : "أنثى";
         return true;

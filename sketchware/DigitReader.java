@@ -158,7 +158,7 @@ public class DigitReader {
     private static String fmt(String d, String mo, String y) {
         int dd = Integer.parseInt(d), mm = Integer.parseInt(mo), yy = Integer.parseInt(y);
         if (dd < 1 || dd > 31 || mm < 1 || mm > 12 || yy < 1900 || yy > 2035) return "";
-        return String.format("%02d/%02d/%04d", dd, mm, yy);
+        return String.format(java.util.Locale.US, "%02d/%02d/%04d", dd, mm, yy);
     }
 
     // =============================================================== التصنيف

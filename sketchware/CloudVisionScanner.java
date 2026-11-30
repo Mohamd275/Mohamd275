@@ -141,7 +141,7 @@ public class CloudVisionScanner {
             Signature sig = pi.signatures[0];
             byte[] d = MessageDigest.getInstance("SHA-1").digest(sig.toByteArray());
             StringBuilder sb = new StringBuilder();
-            for (byte b : d) sb.append(String.format("%02X", b));
+            for (byte b : d) sb.append(String.format(java.util.Locale.US, "%02X", b));
             return sb.toString();
         } catch (Exception e) {
             return null;

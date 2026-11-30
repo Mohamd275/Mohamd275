@@ -321,6 +321,6 @@ public class SyrianIdParser {
         int dd = Integer.parseInt(d), mm = Integer.parseInt(mo);
         int yy = Integer.parseInt(y);
         if (dd < 1 || dd > 31 || mm < 1 || mm > 12 || yy < 1900 || yy > 2035) return "";
-        return String.format("%02d/%02d/%s", dd, mm, y);
+        return String.format(java.util.Locale.US, "%02d/%02d/%s", dd, mm, y);
     }
 }
