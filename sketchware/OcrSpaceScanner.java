@@ -26,6 +26,7 @@ public class OcrSpaceScanner {
     public static String API_KEY  = "PUT_YOUR_OCR_SPACE_KEY_HERE";
     public static String ENDPOINT = "https://api.ocr.space/parse/image"; // للخطة المدفوعة غيّره للرابط اللي هيدوهولك
     public static String ENGINE   = "2";                                  // 2 = الأحسن في الأرقام والعربي
+    public static String LANGUAGE = "auto";                               // Engine 2 بيكتشف العربي لوحده
     // =====================
 
     /** يبعت صورة JPEG ويرجّع النتيجة على الـ UI Thread (نفس Callback بتاع CloudVisionScanner). */
@@ -62,7 +63,18 @@ public class OcrSpaceScanner {
     private static String call(byte[] jpeg) throws Exception {
         if (jpeg.length > 1024 * 1024) throw new Exception("الصورة أكبر من 1 ميجا");
         String b64 = "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP);
-        String body = "language=ara"
+        try {
+            return request(b64, LANGUAGE);
+        } catch (Exception e) {
+            // لو رفض اللغة (E201)، نجرب باللغة التانية
+            String m = String.valueOf(e.getMessage());
+            if (!m.contains("language") && !m.contains("E201")) throw e;
+            return request(b64, "auto".equals(LANGUAGE) ? "ara" : "auto");
+        }
+    }
+
+    private static String request(String b64, String language) throws Exception {
+        String body = "language=" + language
                 + "&OCREngine=" + ENGINE
                 + "&scale=true"
                 + "&detectOrientation=false"
