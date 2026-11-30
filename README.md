@@ -16,7 +16,7 @@
 
 ## ⭐ النسخة الأوفلاين (الافتراضية) - ببلاش ومن غير نت
 
-1. **المكتبة:** `Library Manager` ← `Local libraries` ← Download:
+1. **المكتبة (للأوفلاين بس - مع OCR.space أو Google مش لازمة):** `Library Manager` ← `Local libraries` ← Download:
    ```
    cz.adaptech.tesseract4android:tesseract4android:4.7.0
    ```

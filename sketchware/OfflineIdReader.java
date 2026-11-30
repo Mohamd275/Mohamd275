@@ -7,7 +7,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 
-import com.googlecode.tesseract.android.TessBaseAPI;
+import java.lang.reflect.Method;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -25,7 +25,11 @@ import java.util.List;
  *
  * لازم يتنادى من Thread واحد بس (مش الـ UI Thread).
  *
- * محتاج:
+ * مكتبة Tesseract بتتحمّل وقت التشغيل بس (reflection)، فالمشروع بيعمل Build عادي من غيرها.
+ * لو اخترت ENGINE_OFFLINE من غير المكتبة، هيظهر رسالة توضّح إنها ناقصة.
+ * وقارئ الأرقام (readDigits) شغال دايماً من غير المكتبة.
+ *
+ * محتاج (للأوفلاين بس):
  *  - مكتبة: cz.adaptech.tesseract4android:tesseract4android:4.7.0
  *  - ملف: assets/tessdata/ara.traineddata  (من tessdata_fast)
  */
@@ -41,7 +45,9 @@ public class OfflineIdReader {
     private static final int TESS_WIDTH = 700;    // أحسن عرض لـ Tesseract (من التجارب)
 
     private final Context ctx;
-    private TessBaseAPI tess;
+    private Object tess; // com.googlecode.tesseract.android.TessBaseAPI
+    private static final int OEM_LSTM_ONLY = 1;
+    private static final int PSM_SINGLE_COLUMN = 4;
     private DigitReader digits;
 
     public OfflineIdReader(Context ctx) {
@@ -58,7 +64,7 @@ public class OfflineIdReader {
         Bitmap scaled = scaleToWidth(fieldsZone, TESS_WIDTH, false);
         Bitmap tessImg = grayForTess(scaled);
         if (scaled != fieldsZone) scaled.recycle();
-        String text = ocr(tessImg, TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN);
+        String text = ocr(tessImg, PSM_SINGLE_COLUMN);
         tessImg.recycle();
         SyrianIdParser.Result r = SyrianIdParser.parseLoose(text);
         mergeMissing(r, SyrianIdParser.parse(text));
@@ -106,7 +112,7 @@ public class OfflineIdReader {
 
     public void release() {
         if (tess != null) {
-            tess.recycle();
+            try { call("recycle"); } catch (Exception ignored) { }
             tess = null;
         }
     }
@@ -126,14 +132,22 @@ public class OfflineIdReader {
     private void ensureInit() throws Exception {
         if (digits == null) digits = digitReader();
         if (tess != null) return;
+        Class<?> cls;
+        try {
+            cls = Class.forName("com.googlecode.tesseract.android.TessBaseAPI");
+        } catch (ClassNotFoundException e) {
+            throw new Exception("مكتبة Tesseract مش متضافة. ضيفها من Library Manager أو غيّر ENGINE لـ ENGINE_OCR_SPACE");
+        }
         String dataPath = copyTessData();
-        TessBaseAPI t = new TessBaseAPI();
-        if (!t.init(dataPath, "ara", TessBaseAPI.OEM_LSTM_ONLY)) {
-            t.recycle();
+        tess = cls.newInstance();
+        Object ok = cls.getMethod("init", String.class, String.class, int.class)
+                .invoke(tess, dataPath, "ara", OEM_LSTM_ONLY);
+        if (!Boolean.TRUE.equals(ok)) {
+            call("recycle");
+            tess = null;
             throw new Exception("فشل تشغيل القراءة - اتأكد من ملف assets/tessdata/ara.traineddata");
         }
-        t.setVariable("preserve_interword_spaces", "1");
-        tess = t;
+        cls.getMethod("setVariable", String.class, String.class).invoke(tess, "preserve_interword_spaces", "1");
     }
 
     /** قوالب الأرقام العربية مرسومة بخطوط الموبايل نفسه (مش محتاجة ملفات). */
@@ -166,12 +180,18 @@ public class OfflineIdReader {
         return list;
     }
 
-    private String ocr(Bitmap bmp, int psm) {
-        tess.setPageSegMode(psm);
-        tess.setImage(bmp);
-        String s = tess.getUTF8Text();
-        tess.clear();
-        return s == null ? "" : s;
+    private String ocr(Bitmap bmp, int psm) throws Exception {
+        Class<?> cls = tess.getClass();
+        cls.getMethod("setPageSegMode", int.class).invoke(tess, psm);
+        cls.getMethod("setImage", Bitmap.class).invoke(tess, bmp);
+        Object s = cls.getMethod("getUTF8Text").invoke(tess);
+        call("clear");
+        return s == null ? "" : s.toString();
+    }
+
+    private Object call(String name) throws Exception {
+        Method m = tess.getClass().getMethod(name);
+        return m.invoke(tess);
     }
 
     private String copyTessData() throws Exception {
