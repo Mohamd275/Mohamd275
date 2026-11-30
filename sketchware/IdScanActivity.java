@@ -425,7 +425,9 @@ public class IdScanActivity extends Activity implements TextureView.SurfaceTextu
                         CloudVisionScanner.Callback cb = new CloudVisionScanner.Callback() {
                             @Override public void onResult(SyrianIdParser.Result r, String raw) {
                                 applyLocalDigits(r, local);
-                                if (r.isValid()) onScanSuccess(r);
+                                boolean hasId = r.nationalId.length() == SyrianIdParser.NATIONAL_ID_LENGTH;
+                                if (r.isValid() && (hasId || tries >= 3)) onScanSuccess(r);
+                                else if (r.isValid()) onScanFailed("خلي الرقم الوطني (تحت البطاقة) واضح جوه الإطار");
                                 else onScanFailed(null);
                             }
                             @Override public void onError(String msg) {
@@ -441,16 +443,12 @@ public class IdScanActivity extends Activity implements TextureView.SurfaceTextu
         }).start();
     }
 
-    /**
-     * الرقم الوطني والتاريخ من قارئ الأرقام المحلي (دقيق جداً في الأرقام العربية).
-     * مع OCR.space بنقدّم المحلي، ومع Google بنستخدمه بس لو Google مجابش حاجة.
-     */
+    /** لو الخدمة مجابتش الرقم الوطني أو التاريخ، ناخدهم من قارئ الأرقام على الموبايل. */
     private static void applyLocalDigits(SyrianIdParser.Result r, String[] local) {
-        boolean preferLocal = ENGINE == ENGINE_OCR_SPACE;
-        if (!local[0].isEmpty() && (preferLocal || r.nationalId.length() != SyrianIdParser.NATIONAL_ID_LENGTH)) {
+        if (!local[0].isEmpty() && r.nationalId.length() != SyrianIdParser.NATIONAL_ID_LENGTH) {
             r.nationalId = local[0];
         }
-        if (!local[1].isEmpty() && (preferLocal || r.birthDate.isEmpty())) {
+        if (!local[1].isEmpty() && r.birthDate.isEmpty()) {
             r.birthDate = local[1];
         }
     }

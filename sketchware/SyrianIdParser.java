@@ -54,6 +54,9 @@ public class SyrianIdParser {
     public static String normalizeDigits(String s) {
         StringBuilder sb = new StringBuilder(s.length());
         for (char c : s.toCharArray()) {
+            // علامات الاتجاه المخفية (RTL/LTR) بتفصل بين الأرقام - نشيلها
+            if (c == '\u200E' || c == '\u200F' || c == '\u061C' || (c >= '\u202A' && c <= '\u202E')
+                    || (c >= '\u2066' && c <= '\u2069')) continue;
             if (c >= '٠' && c <= '٩') sb.append((char) ('0' + (c - '٠')));
             else if (c >= '۰' && c <= '۹') sb.append((char) ('0' + (c - '۰')));
             else sb.append(c);

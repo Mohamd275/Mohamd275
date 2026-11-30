@@ -74,10 +74,8 @@ public class OfflineIdReader {
         if (!date.isEmpty()) r.birthDate = date;
         fieldsZone.recycle();
 
-        // 3) الرقم الوطني (أحمر) بقارئ الأرقام
-        Bitmap numberZone = crop(card, ZONE_NUMBER);
-        String number = digits.readRedNumber(pixels(numberZone), numberZone.getWidth(), numberZone.getHeight());
-        numberZone.recycle();
+        // 3) الرقم الوطني (أحمر) بقارئ الأرقام - بيدوّر في الصورة كلها
+        String number = readNumber(digits, card);
         if (number.length() == SyrianIdParser.NATIONAL_ID_LENGTH) r.nationalId = number;
         else if (r.nationalId.length() != SyrianIdParser.NATIONAL_ID_LENGTH) r.nationalId = "";
 
@@ -102,12 +100,20 @@ public class OfflineIdReader {
         Bitmap f = crop(card, ZONE_FIELDS);
         String date = d.readBirthDate(pixels(f), f.getWidth(), f.getHeight());
         f.recycle();
-        Bitmap n = crop(card, ZONE_NUMBER);
-        String num = d.readRedNumber(pixels(n), n.getWidth(), n.getHeight());
-        n.recycle();
+        String num = readNumber(d, card);
         if (card != cardSrc) card.recycle();
         if (num.length() != SyrianIdParser.NATIONAL_ID_LENGTH) num = "";
         return new String[]{num, date};
+    }
+
+    /** الرقم الوطني: الأول من منطقته المتوقعة، ولو مطلعش 11 رقم ندوّر في البطاقة كلها. */
+    private static String readNumber(DigitReader d, Bitmap card) {
+        Bitmap n = crop(card, ZONE_NUMBER);
+        String num = d.readRedNumber(pixels(n), n.getWidth(), n.getHeight());
+        n.recycle();
+        if (num.length() == SyrianIdParser.NATIONAL_ID_LENGTH) return num;
+        String all = d.readRedNumber(pixels(card), card.getWidth(), card.getHeight());
+        return all.length() == SyrianIdParser.NATIONAL_ID_LENGTH ? all : num;
     }
 
     public void release() {

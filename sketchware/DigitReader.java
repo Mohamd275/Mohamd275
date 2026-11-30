@@ -46,8 +46,15 @@ public class DigitReader {
 
     // =============================================================== الرقم الوطني (أحمر)
 
-    /** يقرا الأرقام الحمرا في الصورة من الشمال لليمين. */
+    /**
+     * يدوّر على سطر الأرقام الحمرا في أي مكان في الصورة ويقراه من الشمال لليمين.
+     * لو فيه كذا سطر أحمر (زي "بطاقة شخصية")، بيختار السطر اللي عدد أرقامه أقرب لـ 11.
+     */
     public String readRedNumber(int[] argb, int w, int h) {
+        return readRedNumber(argb, w, h, true);
+    }
+
+    private String readRedNumber(int[] argb, int w, int h, boolean allowRescale) {
         boolean[] m = new boolean[w * h];
         for (int i = 0; i < m.length; i++) {
             int c = argb[i];
@@ -57,22 +64,98 @@ public class DigitReader {
         List<Comp> comps = components(m, w, h, 3);
         if (comps.isEmpty()) return "";
 
-        float medh = upperMedianHeight(comps);
-        // المكونات اللي على نفس السطر بتاع أغلب الأرقام
-        float[] cys = new float[comps.size()];
-        for (int i = 0; i < cys.length; i++) cys[i] = comps.get(i).cy();
-        float cy = median(cys);
-        List<Comp> row = new ArrayList<>();
-        for (Comp c : comps) {
-            if (Math.abs(c.cy() - cy) < medh && c.area >= 0.03f * medh * medh) row.add(c);
+        // نجمّع المكونات في سطور حسب مكانها الرأسي
+        List<Comp> sorted = new ArrayList<>(comps);
+        Collections.sort(sorted, new Comparator<Comp>() {
+            @Override public int compare(Comp a, Comp b) { return Float.compare(a.cy(), b.cy()); }
+        });
+        List<List<Comp>> rows = new ArrayList<>();
+        for (Comp c : sorted) {
+            List<Comp> target = null;
+            for (List<Comp> row : rows) {
+                float rcy = 0, rh = 0;
+                for (Comp k : row) { rcy += k.cy(); rh = Math.max(rh, k.h()); }
+                rcy /= row.size();
+                if (Math.abs(c.cy() - rcy) < Math.max(4, rh * 0.6f)) { target = row; break; }
+            }
+            if (target == null) { target = new ArrayList<>(); rows.add(target); }
+            target.add(c);
         }
-        sortByX(row);
-        StringBuilder sb = new StringBuilder();
-        for (Comp c : row) {
-            char ch = classify(c, medh, false);
-            if (ch >= '0' && ch <= '9') sb.append(ch);
+
+        String best = "";
+        int bestDiff = Integer.MAX_VALUE;
+        int[] bestBox = null;
+        float bestMedh = 0;
+        for (List<Comp> row : rows) {
+            if (row.size() < 6) continue;
+            float medh = upperMedianHeight(row);
+            if (medh < 6) continue;
+            List<Comp> digitsRow = new ArrayList<>();
+            boolean wordLike = false;
+            for (Comp c : row) {
+                if (c.area < 0.03f * medh * medh) continue;
+                if (c.w() > 2.2f * c.h() && c.h() > 0.5f * medh) { wordLike = true; break; } // كلمة مش رقم
+                digitsRow.add(c);
+            }
+            if (wordLike) continue;
+            sortByX(digitsRow);
+            StringBuilder sb = new StringBuilder();
+            for (Comp c : digitsRow) {
+                char ch = classify(c, medh, false);
+                if (ch >= '0' && ch <= '9') sb.append(ch);
+            }
+            int diff = Math.abs(sb.length() - 11);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                best = sb.toString();
+                bestMedh = medh;
+                bestBox = new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE, -1, -1};
+                for (Comp c : digitsRow) {
+                    bestBox[0] = Math.min(bestBox[0], c.minX); bestBox[1] = Math.min(bestBox[1], c.minY);
+                    bestBox[2] = Math.max(bestBox[2], c.maxX); bestBox[3] = Math.max(bestBox[3], c.maxY);
+                }
+            }
         }
-        return sb.toString();
+        // الأرقام صغيرة؟ نكبّر السطر بتاعها لوحده ونقرا تاني (أدق)
+        if (allowRescale && bestBox != null && bestMedh < 26) {
+            int pad = Math.round(bestMedh);
+            int x0 = Math.max(0, bestBox[0] - pad), y0 = Math.max(0, bestBox[1] - pad);
+            int x1 = Math.min(w, bestBox[2] + pad + 1), y1 = Math.min(h, bestBox[3] + pad + 1);
+            float k = 30f / bestMedh;
+            int nw = Math.round((x1 - x0) * k), nh = Math.round((y1 - y0) * k);
+            if (nw > 0 && nh > 0 && nw * nh < 4000000) {
+                String again = readRedNumber(resize(argb, w, x0, y0, x1 - x0, y1 - y0, nw, nh), nw, nh, false);
+                if (again.length() == 11 || Math.abs(again.length() - 11) < bestDiff) return again;
+            }
+        }
+        return best;
+    }
+
+    /** تكبير/تصغير جزء من الصورة (bilinear). */
+    static int[] resize(int[] src, int sw, int x0, int y0, int cw, int ch, int nw, int nh) {
+        int[] out = new int[nw * nh];
+        for (int y = 0; y < nh; y++) {
+            float fy = (y + 0.5f) * ch / nh - 0.5f;
+            int iy = (int) Math.floor(fy);
+            float dy = fy - iy;
+            int ya = y0 + Math.max(0, Math.min(ch - 1, iy)), yb = y0 + Math.max(0, Math.min(ch - 1, iy + 1));
+            for (int x = 0; x < nw; x++) {
+                float fx = (x + 0.5f) * cw / nw - 0.5f;
+                int ix = (int) Math.floor(fx);
+                float dx = fx - ix;
+                int xa = x0 + Math.max(0, Math.min(cw - 1, ix)), xb = x0 + Math.max(0, Math.min(cw - 1, ix + 1));
+                int p00 = src[ya * sw + xa], p01 = src[ya * sw + xb], p10 = src[yb * sw + xa], p11 = src[yb * sw + xb];
+                int r = 0, g = 0, b = 0;
+                for (int sh = 16; sh >= 0; sh -= 8) {
+                    float v = (1 - dy) * ((1 - dx) * ((p00 >> sh) & 0xFF) + dx * ((p01 >> sh) & 0xFF))
+                            + dy * ((1 - dx) * ((p10 >> sh) & 0xFF) + dx * ((p11 >> sh) & 0xFF));
+                    int iv = Math.max(0, Math.min(255, Math.round(v)));
+                    if (sh == 16) r = iv; else if (sh == 8) g = iv; else b = iv;
+                }
+                out[y * nw + x] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        return out;
     }
 
     // =============================================================== تاريخ الولادة
